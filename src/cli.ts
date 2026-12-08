@@ -211,6 +211,7 @@ import {
 import { createCliAdapterSync } from './adapters/cli/registry.js';
 import { createDispatchModelDetector } from './cli/dispatch-model-probe.js';
 import { isCodexReasoningEffort, type CodexReasoningEffort } from './services/codex-reasoning-effort.js';
+import type { ScriptedSetupHooks } from './control-api/contracts.js';
 import { resolveDispatchLaunchSpec } from './core/dispatch-launch-spec.js';
 import {
   canonicalizeDispatchLaunchKickoff,
@@ -1036,6 +1037,7 @@ async function finishOpenPlatformSetup(
     initialApprovalApprovers?: string[];
     /** 当前配置 Bot 的单 Bot OpenAPI 基址；权限回读/注册完成走同一网关。 */
     openApiBaseUrl?: string;
+    openPlatformAuto?: boolean;
   } = {},
 ): Promise<SetupOpenPlatformOutcome> {
   const say = (...args: unknown[]) => { if (!options.quiet) console.log(...args); };
@@ -1053,7 +1055,7 @@ async function finishOpenPlatformSetup(
     buildApprovalConsoleUrl,
   } = await import('./setup/open-platform-automation.js');
   const redirectUrls = safeCollectBotmuxRedirectUrls(collectBotmuxRedirectUrls);
-  if (!parseSetupOpenPlatformAutoFlag(process.argv.slice(3))) {
+  if (!(options.openPlatformAuto ?? parseSetupOpenPlatformAutoFlag(process.argv.slice(3)))) {
     say('\n已跳过开放平台自动配置 (--no-open-platform-auto)。');
     if (!options.quiet) printRemainingSteps(appId, brand, redirectUrls);
     return { status: 'skipped' };
@@ -2316,6 +2318,7 @@ function botJsonView(bot: Record<string, any>, index: number): Record<string, an
 export async function cmdSetupScripted(
   argv: string[],
   cloneSource?: Record<string, any>,
+  hooks: ScriptedSetupHooks = {},
 ): Promise<void> {
   const wantsJson = argv.includes('--json');
   let cmd: SetupCommand;
@@ -2749,6 +2752,10 @@ export async function cmdSetupScripted(
             onSessionReady: ({ identity, source }) => {
               process.stderr.write(`已确认飞书账号：${identity.userName} · ${identity.tenantName}${source === 'botmux_cache' ? '（免扫码）' : ''}\n`);
             },
+            signal: hooks.signal,
+            onQrCode: hooks.onQrCode,
+            onQrScanConfirmed: hooks.onQrScanConfirmed,
+            onStatus: hooks.onStatus,
           });
           if (created.ok) {
             credentials = created;
@@ -2947,6 +2954,7 @@ export async function cmdSetupScripted(
         excludeScopes: bot.approvalDeferredScopes,
         autoAvoidApproval: bot.autoAvoidApproval !== false,
         openApiBaseUrl: bot.openApiBaseUrl,
+        openPlatformAuto: cmd.openPlatformAuto,
         initialApprovalDeferredScopes: createdApprovalDeferredScopes,
         initialApprovalDisabledRefreshToken: createdApprovalDisabledRefreshToken,
         initialApprovalApprovers: createdApprovalInitialApprovers,
@@ -25689,6 +25697,11 @@ switch (command) {
     }
     if (isScripted) await cmdSetupScripted(setupArgs);
     else await cmdSetup();
+    break;
+  }
+  case 'control-api': {
+    const { runControlApiCommand } = await import('./control-api/command.js');
+    await runControlApiCommand(process.argv.slice(3), cmdSetupScripted);
     break;
   }
   case 'clone': await cmdClone(process.argv.slice(3)); break;
