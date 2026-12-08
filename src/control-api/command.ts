@@ -91,6 +91,7 @@ export async function runControlApiCommand(argv: string[], runSetup: ScriptedSet
   });
   const [host, portText] = address.lastIndexOf(':') === -1 ? ['127.0.0.1', address] : [address.slice(0, address.lastIndexOf(':')), address.slice(address.lastIndexOf(':') + 1)];
   const port = Number(portText);
+  if (!['127.0.0.1', 'localhost'].includes(host)) throw new Error('control API must bind to a loopback address');
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('control API address must contain a valid TCP port');
   await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, host, () => resolve()); });
   process.stderr.write(`botmux Control API listening on ${address}\n`);
